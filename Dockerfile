@@ -23,14 +23,15 @@ RUN mkdir -p /tmp/drpys && \
 
 
 # 运行器阶段
-FROM alpine:latest AS runner
+# 固定 Node 22（项目 engines: >17 <24），避免 alpine:latest 漂移到大版本不兼容
+FROM node:22-alpine AS runner
 
 WORKDIR /app
 COPY --from=builder /tmp/drpys/. /app
 ENV TZ=Asia/Shanghai
 
-# 安装nodejs
-RUN apk add --no-cache nodejs
+# healthcheck 用到 curl，node:22-alpine 自带 node/npm
+RUN apk add --no-cache curl
 
 # 安装php8
 RUN apk add --no-cache \
@@ -58,5 +59,5 @@ RUN python3 -m venv /app/.venv && \
     . /app/.venv/bin/activate && \
     pip3 install -r /app/spider/py/base/requirements.txt
 
-EXPOSE 5757
+EXPOSE 5757 57575
 CMD ["node", "index.js"]

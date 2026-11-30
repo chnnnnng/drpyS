@@ -20,6 +20,7 @@ nodejs作为服务端的drpy实现。全面升级异步写法
 * [本地配置接口-动态本地](/config?healthy=1&pwd=$pwd)
 * [本地配置接口-动态外网/局域网](/config/1?healthy=1&pwd=$pwd)
 * [其他配置接口-订阅过滤](/docs/sub.md)
+* [源搜索可用度统计](/docs/source-usage.md)
 * [python环境](/docs/pyenv.md) | [DS项目环境变量说明](/docs/envdoc.md)
 * php环境(详见 spider/php/readme.md) 不在这里赘述
 * [猫源调试教程](/docs/catDebug.md)
@@ -45,6 +46,7 @@ nodejs作为服务端的drpy实现。全面升级异步写法
 * [cron表达式插件](/apps/cron-generator/index.html)
 * [剪切板智能推送插件](/apps/clipboard-pusher/index.html)
 * [DS源可用性检测插件](/apps/source-checker/index.html)
+* [自动化源可用性检测插件](/apps/auto-source-checker/index.html)
 * [DS解析检测插件](/apps/vip-parser/index.html)
 * [DS源配置编辑插件](/apps/source-editor/index.html)
 * [DS内存图片管理器插件](/apps/image-manager/index.html)

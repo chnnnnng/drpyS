@@ -17,6 +17,8 @@ import clipboardPusherController from './clipboard-pusher.js';
 import clashProxyController from './clash-proxy.js';
 import cronTaskerController from './cron-tasker.js';
 import sourceCheckerController from './source-checker.js';
+import autoSourceCheckerController from './auto-source-checker.js';
+import sourceUsageController from './source-usage.js';
 import imageStoreController from './image-store.js';
 import webdavProxyController from './webdav-proxy.js';
 import ftpProxyController from './ftp-proxy.js';
@@ -54,6 +56,8 @@ export const registerRoutes = (fastify, options) => {
     fastify.register(clashProxyController, options);
     fastify.register(cronTaskerController, options);
     fastify.register(sourceCheckerController, options);
+    fastify.register(autoSourceCheckerController, options);
+    fastify.register(sourceUsageController, options);
     fastify.register(imageStoreController, options);
     fastify.register(webdavProxyController, options);
     fastify.register(ftpProxyController, options);

@@ -146,6 +146,9 @@ dist
 /jx/芒果关姐.js
 /data/mv/
 /database.db
+/data/source-usage.db
+/data/source-usage.db-wal
+/data/source-usage.db-shm
 /scripts/python/XYQ提取结果.json
 *.pyc
 /scripts/python/appMap.txt
@@ -167,6 +170,8 @@ dist
 /spider/catvod/mtv60w[差].js
 /drpy-node-bundle/jx/_30wmv.js
 /.git-token
+# docker compose 的宿主机持久化目录（含 .env 等敏感文件）
+/drpy-node/
 
 # mcpb
 drpy-node-mcp/*.mcpb

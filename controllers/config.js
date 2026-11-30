@@ -1,4 +1,4 @@
-import {log, logError} from '../utils/log.js';
+import {log, logError, logWarn} from '../utils/log.js';
 
 /**
  * 配置管理控制器
@@ -27,6 +27,7 @@ import {getSitesMap} from "../utils/sites-map.js";
 import {getParsesDict} from "../utils/file.js";
 import batchExecute from '../libs_drpy/batchExecute.js';
 import {isPhpAvailable} from '../utils/phpEnv.js';
+import {getSourceUsageScores, sortSitesByUsage} from '../utils/sourceUsage.js';
 
 const {jsEncoder} = drpyS;
 
@@ -761,6 +762,15 @@ async function generateSiteJSON(options, requestHost, sub, pwd, {includeDisabled
     }
     // log('sort_list:', sort_list);
     sites = naturalSort(sites, 'name', sort_list);
+    // 搜索可用度排序：命中过成功搜索的源按计数降序前置；未命中的源保持上面的自然/订阅顺序。
+    // 统计失败不能影响 /config，故单独 try/catch 降级。
+    if (!['0', 0, false, 'false'].includes(ENV.get('enable_source_usage_sort', '1'))) {
+        try {
+            sites = sortSitesByUsage(sites, await getSourceUsageScores());
+        } catch (error) {
+            logWarn('读取源可用度统计失败，按原顺序返回:', error?.message);
+        }
+    }
     return {sites, spider: link_jar};
 }
 

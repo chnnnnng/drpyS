@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>自动化源可用性检测</title>
+<style>
+  :root{
+    --bg:#071025;--card:rgba(255,255,255,.03);--line:rgba(255,255,255,.07);
+    --text:#e6eef8;--muted:#94a3b8;--accent:#7c3aed;--ok:#10b981;--warn:#f59e0b;--bad:#ef4444;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial;color:var(--text);background:linear-gradient(180deg,#071025,#081226 60%)}
+  .wrap{max-width:1180px;margin:20px auto;padding:0 18px 40px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 8px 30px rgba(2,6,23,.45)}
+  h1{margin:0 0 4px;font-size:21px}
+  h2{margin:0 0 12px;font-size:16px}
+  .lead{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.6}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:800px){.grid{grid-template-columns:1fr}}
+  .field{display:flex;flex-direction:column;margin-bottom:12px}
+  label{font-size:12px;color:var(--muted);margin-bottom:6px}
+  input,select,textarea{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:9px 10px;width:100%;font-size:13px}
+  input:focus,select:focus{outline:none;border-color:var(--accent)}
+  .check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);margin:8px 0;cursor:pointer}
+  .check input{width:16px;height:16px;accent-color:var(--accent)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 14px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.04);color:var(--text);font-size:13px;cursor:pointer;transition:.18s}
+  .btn:hover:not(:disabled){transform:translateY(-1px);border-color:var(--accent)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn-primary{background:linear-gradient(90deg,var(--accent),#4f46e5);border-color:transparent;color:#fff}
+  .btn-ok{background:linear-gradient(90deg,var(--ok),#059669);border-color:transparent;color:#fff}
+  .btn-warn{background:linear-gradient(90deg,var(--warn),#d97706);border-color:transparent;color:#fff}
+  .btn-bad{background:linear-gradient(90deg,var(--bad),#dc2626);border-color:transparent;color:#fff}
+  .btn-group{display:flex;gap:8px;flex-wrap:wrap}
+  .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--line);color:var(--muted)}
+  .badge.on{color:var(--ok);border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.1)}
+  .badge.off{color:var(--muted)}
+  .badge.busy{color:var(--warn);border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.1)}
+  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .kv-item{background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:9px;padding:10px}
+  .kv-label{font-size:11px;color:var(--muted);margin-bottom:4px}
+  .kv-value{font-size:14px;font-weight:600}
+  .progress{height:6px;background:rgba(255,255,255,.06);border-radius:99px;overflow:hidden;margin:10px 0}
+  .progress-bar{height:100%;width:0;background:linear-gradient(90deg,var(--accent),#4f46e5);transition:width .25s}
+  .msg{font-size:12px;color:var(--muted)}
+  .log{background:#020617;border:1px solid var(--line);border-radius:9px;padding:10px;max-height:210px;overflow:auto;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin-bottom:12px}
+  .stat{text-align:center;padding:10px 6px;background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:9px;cursor:pointer}
+  .stat.active{border-color:var(--accent);background:rgba(124,58,237,.12)}
+  .stat-num{font-size:18px;font-weight:700}
+  .stat-label{font-size:11px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:500}
+  td.path{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-all}
+  .v-healthy{color:var(--ok);font-weight:600}
+  .v-partial{color:var(--warn);font-weight:600}
+  .v-dead{color:var(--bad);font-weight:600}
+  .v-skipped,.v-unknown{color:var(--muted)}
+  .toast{position:fixed;right:18px;bottom:18px;max-width:340px;padding:10px 14px;border-radius:9px;background:#0b1220;border:1px solid var(--line);font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none;z-index:99}
+  .toast.show{display:block}
+  .toast.ok{border-color:rgba(16,185,129,.5);color:var(--ok)}
+  .toast.err{border-color:rgba(239,68,68,.5);color:var(--bad)}
+  .hint{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>自动化源可用性检测 <span id="runBadge" class="badge off">空闲</span></h1>
+    <p class="lead">通过服务端 <code>/api/admin/sources/verify-flow</code> 逐个真实检测源，再把 healthy/partial 启用、dead 停用。verify-flow 服务端单飞互斥，因此检测为顺序执行。</p>
+    <div id="toast" class="toast"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>计划任务（cron）</h2>
+      <label class="check"><input type="checkbox" id="cronEnabled" /> 启用定时检测</label>
+      <div class="field">
+        <label>cron 表达式（6 段：秒 分 时 日 月 周）</label>
+        <input id="cronExpr" value="0 0 3 * * *" />
+        <div class="btn-group" style="margin-top:6px">
+          <button class="btn" data-cron="0 0 3 * * *">每天 03:00</button>
+          <button class="btn" data-cron="0 0 */6 * * *">每 6 小时</button>
+          <button class="btn" data-cron="0 0 3 * * 1">每周一 03:00</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>时区</label>
+        <input id="cronTz" value="Asia/Shanghai" />
+        <div class="hint">常见值：Asia/Shanghai、UTC。cron 语法可参考「cron表达式插件」。</div>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="saveSchedule">保存计划设置</button>
+        <button class="btn" id="disableSchedule">关闭计划任务</button>
+      </div>
+      <div class="kv" style="margin-top:12px">
+        <div class="kv-item"><div class="kv-label">计划状态</div><div class="kv-value" id="scheduleState">-</div></div>
+        <div class="kv-item"><div class="kv-label">下次运行</div><div class="kv-value" id="nextRun">-</div></div>
+        <div class="kv-item"><div class="kv-label">上次运行</div><div class="kv-value" id="lastRun">-</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>本次运行参数</h2>
+      <div class="grid">
+        <div class="field"><label>引擎（留空=全部）</label><input id="optEngine" placeholder="js,py,php,catvod,dr2" /></div>
+        <div class="field"><label>最多检测数（0=全部）</label><input id="optLimit" type="number" min="0" value="0" /></div>
+        <div class="field"><label>每步超时 ms（3000-30000）</label><input id="optTimeout" type="number" min="3000" max="30000" step="1000" value="10000" /></div>
+        <div class="field"><label>搜索关键词</label><input id="optKeyword" value="爱" /></div>
+      </div>
+      <label class="check"><input type="checkbox" id="optDryRun" /> 试运行（只检测，不修改启用状态）</label>
+      <label class="check"><input type="checkbox" id="optStrict" /> 严格模式（partial 也停用）</label>
+      <label class="check"><input type="checkbox" id="optVerifyPlay" /> 深度验证播放解析（不计入 verdict）</label>
+      <div class="btn-group" style="margin-top:10px">
+        <button class="btn btn-ok" id="runNow">立即运行</button>
+        <button class="btn btn-bad" id="stopRun" disabled>停止</button>
+        <button class="btn" id="refreshReport">刷新报告</button>
+      </div>
+      <div class="hint">全量检测耗时较长（源数量 × 每步超时），建议先试运行或用引擎/数量限制验证。</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>运行进度</h2>
+    <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+    <div class="msg" id="taskMessage">尚未运行</div>
+    <div class="log" id="logBox" style="margin-top:10px">等待任务启动…</div>
+  </div>
+
+  <div class="card">
+    <h2>最近一次报告</h2>
+    <div class="stats">
+      <div class="stat active" data-filter="all"><div class="stat-num" id="statTotal">0</div><div class="stat-label">全部</div></div>
+      <div class="stat" data-filter="healthy"><div class="stat-num" id="statHealthy" style="color:var(--ok)">0</div><div class="stat-label">可用</div></div>
+      <div class="stat" data-filter="partial"><div class="stat-num" id="statPartial" style="color:var(--warn)">0</div><div class="stat-label">部分可用</div></div>
+      <div class="stat" data-filter="dead"><div class="stat-num" id="statDead" style="color:var(--bad)">0</div><div class="stat-label">失效</div></div>
+      <div class="stat" data-filter="skipped"><div class="stat-num" id="statSkipped">0</div><div class="stat-label">跳过</div></div>
+    </div>
+    <div class="msg" id="reportMeta">暂无报告</div>
+    <div style="overflow:auto;margin-top:10px">
+      <table>
+        <thead><tr><th>源</th><th>引擎</th><th>结果</th><th>步骤</th><th>耗时</th><th>处理</th><th>错误</th></tr></thead>
+        <tbody id="resultBody"><tr><td colspan="7">暂无数据</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+class AutoSourceCheckerApp {
+  constructor(){
+    this.report = null;
+    this.filter = 'all';
+    this.lastStatus = null;
+    this.el = {};
+    ['toast','runBadge','cronEnabled','cronExpr','cronTz','saveSchedule','disableSchedule',
+     'scheduleState','nextRun','lastRun','optEngine','optLimit','optTimeout','optKeyword',
+     'optDryRun','optStrict','optVerifyPlay','runNow','stopRun','refreshReport','progressBar',
+     'taskMessage','logBox','reportMeta','resultBody'].forEach(id => this.el[id] = document.getElementById(id));
+    this.bind();
+    this.loadConfig();
+    this.loadReport();
+    this.poll();
+    setInterval(() => this.poll(), 1500);
+  }
+
+  toast(message, type='ok'){
+    const box = this.el.toast;
+    box.textContent = message;
+    box.className = 'toast show ' + (type === 'err' ? 'err' : 'ok');
+    setTimeout(() => { box.className = 'toast'; }, 3200);
+  }
+
+  async request(path, options={}){
+    const init = {credentials:'same-origin', ...options};
+    if (options.body) init.headers = {'Content-Type':'application/json'};
+    const res = await fetch(path, init);
+    const data = await res.json().catch(() => ({success:false, error:'HTTP ' + res.status}));
+    if (!res.ok || !data.success) throw new Error(data.error || ('HTTP ' + res.status));
+    return data.data;
+  }
+
+  bind(){
+    for (const btn of document.querySelectorAll('[data-cron]')) {
+      btn.addEventListener('click', () => { this.el.cronExpr.value = btn.dataset.cron; });
+    }
+    this.el.saveSchedule.addEventListener('click', () => this.saveSchedule(true));
+    this.el.disableSchedule.addEventListener('click', () => this.saveSchedule(false));
+    this.el.runNow.addEventListener('click', () => this.runNow());
+    this.el.stopRun.addEventListener('click', () => this.stopRun());
+    this.el.refreshReport.addEventListener('click', () => this.loadReport(true));
+    for (const stat of document.querySelectorAll('.stat')) {
+      stat.addEventListener('click', () => {
+        this.filter = stat.dataset.filter;
+        for (const s of document.querySelectorAll('.stat')) s.classList.toggle('active', s === stat);
+        this.renderTable();
+      });
+    }
+  }
+
+  collectOptions(){
+    return {
+      engine: this.el.optEngine.value.trim(),
+      limit: Number(this.el.optLimit.value) || 0,
+      timeoutMs: Number(this.el.optTimeout.value) || 10000,
+      searchKeyword: this.el.optKeyword.value.trim() || '爱',
+      dryRun: this.el.optDryRun.checked,
+      strict: this.el.optStrict.checked,
+      verifyPlay: this.el.optVerifyPlay.checked,
+    };
+  }
+
+  fillOptions(options={}){
+    this.el.optEngine.value = options.engine || '';
+    this.el.optLimit.value = options.limit || 0;
+    this.el.optTimeout.value = options.timeoutMs || 10000;
+    this.el.optKeyword.value = options.searchKeyword || '爱';
+    this.el.optDryRun.checked = !!options.dryRun;
+    this.el.optStrict.checked = !!options.strict;
+    this.el.optVerifyPlay.checked = !!options.verifyPlay;
+  }
+
+  async loadConfig(){
+    try {
+      const data = await this.request('/api/admin/auto-source-checker/config');
+      this.el.cronEnabled.checked = !!data.config.enabled;
+      this.el.cronExpr.value = data.config.cron || '';
+      this.el.cronTz.value = data.config.timeZone || 'Asia/Shanghai';
+      this.fillOptions(data.config.options || {});
+      this.renderSchedule(data.schedule || {});
+    } catch (e) { this.toast('加载配置失败：' + e.message, 'err'); }
+  }
+
+  async saveSchedule(enabled){
+    try {
+      const data = await this.request('/api/admin/auto-source-checker/config', {
+        method:'POST',
+        body:JSON.stringify({
+          enabled,
+          cron:this.el.cronExpr.value.trim(),
+          timeZone:this.el.cronTz.value.trim() || 'Asia/Shanghai',
+          options:this.collectOptions(),
+        }),
+      });
+      this.renderSchedule(data.schedule || {});
+      this.toast(enabled ? '计划任务已保存' : '计划任务已关闭');
+    } catch (e) { this.toast('保存失败：' + e.message, 'err'); }
+  }
+
+  renderSchedule(schedule){
+    this.el.scheduleState.textContent = schedule.enabled ? '已启用' : '已关闭';
+    this.el.scheduleState.style.color = schedule.enabled ? 'var(--ok)' : 'var(--muted)';
+    this.el.nextRun.textContent = schedule.nextRun ? new Date(schedule.nextRun).toLocaleString() : '-';
+    this.el.lastRun.textContent = schedule.lastRunAt ? new Date(schedule.lastRunAt).toLocaleString() : '-';
+  }
+
+  async runNow(){
+    try {
+      await this.request('/api/admin/auto-source-checker/run', {
+        method:'POST',
+        body:JSON.stringify({options:this.collectOptions()}),
+      });
+      this.el.logBox.textContent = '';
+      this.el.runNow.disabled = true;
+      this.el.stopRun.disabled = false;
+      this.toast('检测任务已启动');
+      this.poll();
+    } catch (e) { this.toast('启动失败：' + e.message, 'err'); }
+  }
+
+  async stopRun(){
+    try {
+      await this.request('/api/admin/auto-source-checker/stop', {method:'POST', body:'{}'});
+      this.toast('已发送停止信号');
+      this.poll();
+    } catch (e) { this.toast('停止失败：' + e.message, 'err'); }
+  }
+
+  async poll(){
+    try {
+      const data = await this.request('/api/admin/auto-source-checker/status');
+      const running = !!data.running;
+      const task = data.task || null;
+      this.el.runBadge.textContent = running ? '运行中' : '空闲';
+      this.el.runBadge.className = 'badge ' + (running ? 'busy' : 'off');
+      this.el.runNow.disabled = running;
+      this.el.stopRun.disabled = !running;
+      this.renderSchedule(data.schedule || {});
+      if (task) {
+        this.el.progressBar.style.width = (task.progress || 0) + '%';
+        this.el.taskMessage.textContent = (task.message || '') + (task.mode === 'cron' ? '（计划任务）' : '');
+        if (Array.isArray(task.logs)) this.el.logBox.textContent = task.logs.join('\n');
+        const wasRunning = this.lastStatus && this.lastStatus.running;
+        if (wasRunning && !running) {
+          this.toast(task.status === 'done' ? '检测完成' : '检测失败：' + (task.error || '未知错误'), task.status === 'done' ? 'ok' : 'err');
+          this.loadReport(true);
+        }
+      }
+      this.lastStatus = {running, status:task && task.status};
+    } catch (e) { /* 轮询失败静默，避免刷屏 */ }
+  }
+
+  async loadReport(notify=false){
+    try {
+      this.report = await this.request('/api/admin/auto-source-checker/report');
+      this.renderReport();
+      if (notify) this.toast('报告已刷新');
+    } catch (e) {
+      if (!notify) return;
+      this.toast('读取报告失败：' + e.message, 'err');
+    }
+  }
+
+  renderReport(){
+    const r = this.report;
+    if (!r) return;
+    const v = r.verdicts || {};
+    document.getElementById('statTotal').textContent = r.total || 0;
+    document.getElementById('statHealthy').textContent = v.healthy || 0;
+    document.getElementById('statPartial').textContent = v.partial || 0;
+    document.getElementById('statDead').textContent = v.dead || 0;
+    document.getElementById('statSkipped').textContent = v.skipped || 0;
+    const changed = r.changed || {};
+    this.el.reportMeta.textContent =
+      `生成于 ${new Date(r.generatedAt).toLocaleString()} · 耗时 ${r.elapsedMs}ms · ` +
+      `启用 ${changed.enabled || 0} / 停用 ${changed.disabled || 0}` +
+      (r.options && r.options.dryRun ? ' · 试运行' : '');
+    this.renderTable();
+  }
+
+  renderTable(){
+    const items = (this.report && this.report.sources) || [];
+    const filtered = this.filter === 'all' ? items : items.filter(x => x.verdict === this.filter);
+    if (!filtered.length) {
+      this.el.resultBody.innerHTML = '<tr><td colspan="7">暂无数据</td></tr>';
+      return;
+    }
+    this.el.resultBody.innerHTML = filtered.map(item => {
+      const steps = (item.okSteps ?? '-') + '/' + (item.totalSteps ?? '-');
+      const change = item.change ? ({enable:'启用',disable:'停用'}[item.change] || item.change) : '-';
+      return `<tr>
+        <td class="path">${this.escape(item.path)}</td>
+        <td>${this.escape(item.engine || '')}</td>
+        <td class="v-${this.escape(item.verdict || 'unknown')}">${this.escape(item.verdict || '')}</td>
+        <td>${steps}</td>
+        <td>${item.costMs ?? '-'}ms</td>
+        <td>${change}</td>
+        <td class="path">${this.escape(item.error || '')}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  escape(value){
+    return String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  }
+}
+
+window.autoSourceChecker = new AutoSourceCheckerApp();
+</script>
+</body>
+</html>

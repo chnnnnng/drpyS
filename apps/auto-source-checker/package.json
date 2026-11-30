@@ -1,0 +1,11 @@
+{
+  "name": "auto-source-checker",
+  "pluginName": "自动化源可用性检测",
+  "version": "1.0.0",
+  "description": "批量检测源可用性，自动启用可用源、停用失效源，支持 cron 计划任务",
+  "main": "index.html",
+  "logo": "",
+  "pluginType": "ui",
+  "author": "drpy-node",
+  "dependencies": {}
+}

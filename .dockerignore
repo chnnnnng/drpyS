@@ -1,0 +1,14 @@
+.git
+.gitignore
+logs
+*.log
+node_modules
+drpy-node
+drpy-node-admin
+drpy-node-bundle
+drpy-node-mcp
+drpy2-quickjs
+examples
+install
+soft
+.vercelignore
