@@ -9,6 +9,7 @@
   POST /api/admin/sources/enabled        → 批量启用 healthy/partial、停用 dead
 
 注意：verify-flow 服务端单飞互斥，必须顺序调用；脚本内置 409 退避重试。
+专用源（如 push_agent）不适用标准协议链路，会跳过检测且不改动其启用状态。
 
 用法示例：
   python scripts/python/auto_source_checker.py --dry-run
@@ -45,6 +46,38 @@ ENGINE_DIRS = {
     "py": "spider/py",
 }
 USABLE_VERDICTS = {"healthy", "partial"}
+
+# 专用源（非标准协议）：它们只接受 ac=vod&ids=<分享链接> 这类专用入口，
+# 标准「首页/分类/详情/搜索」链路对它不成立，流程验证会误判为 partial，
+# 在 --strict 下被停用。push_agent 是网盘推送代理，被停用会导致 push:// 分享链接
+# 无法解析成播放直链，因此这里直接跳过检测：不验证，也不改动其启用状态。
+# 值为源文件名去扩展名后的模块名。
+NEVER_VERIFY = {"push_agent"}
+
+
+def is_never_verify(source: dict) -> bool:
+    """纯函数：是否为不参与流程检测的专用源（按文件名去扩展名判断）。"""
+    name = str((source or {}).get("name") or "")
+    return Path(name).stem in NEVER_VERIFY
+
+
+def partition_never_verify(sources: list) -> tuple:
+    """拆分为 (待检测, 跳过)。
+
+    跳过项生成统一的 skipped 结果，既让报告可见，也保证 plan_changes 不会改动它。
+    """
+    pending, skipped = [], []
+    for source in sources:
+        if is_never_verify(source):
+            skipped.append({
+                "path": source["path"], "engine": source["engine"],
+                "name": source["name"], "verdict": "skipped",
+                "okSteps": 0, "totalSteps": 4, "costMs": None,
+                "error": "专用源不参与流程检测，保持现有启用状态", "change": None,
+            })
+        else:
+            pending.append(source)
+    return pending, skipped
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -233,10 +266,12 @@ def main() -> int:
     except Exception as exc:
         log(f"拉取源列表失败：{exc}")
         return 1
+    sources, never_verified = partition_never_verify(sources)
     if args.limit:
         sources = sources[:args.limit]
     total = len(sources)
-    log(f"待检测 {total} 个源（已停用 {len(disabled)} 个，超时 {timeout_ms}ms/步）")
+    log(f"待检测 {total} 个源（已停用 {len(disabled)} 个，超时 {timeout_ms}ms/步）"
+        + (f"，跳过 {len(never_verified)} 个专用源" if never_verified else ""))
 
     options = {
         "searchKeyword": args.search_keyword,
@@ -249,6 +284,10 @@ def main() -> int:
         results.append(item)
         log(f"进度 {index}/{total} {item['verdict']} {item['path']}"
             + (f"（{item['error']}）" if item["error"] else ""))
+    # 专用源（如 push_agent）不参与流程检测，报告里以 skipped 呈现且不改动启用状态
+    for item in never_verified:
+        log(f"跳过 {item['path']}（{item['error']}）")
+    results.extend(never_verified)
 
     enable_paths, disable_paths = plan_changes(results, disabled, args.strict)
     changed = {"enabled": 0, "disabled": 0, "skippedPaths": []}

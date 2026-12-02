@@ -33,6 +33,33 @@ class AutoSourceCheckerTest(unittest.TestCase):
         self.assertFalse(checker.is_usable("partial", strict=True))
         self.assertFalse(checker.is_usable("dead"))
 
+    def test_partition_never_verify_skips_push_agent(self):
+        sources = [
+            {"path": "spider/js/push_agent.js", "engine": "js", "name": "push_agent.js"},
+            {"path": "spider/js/a.js", "engine": "js", "name": "a.js"},
+        ]
+        pending, skipped = checker.partition_never_verify(sources)
+        self.assertEqual([s["path"] for s in pending], ["spider/js/a.js"])
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0]["path"], "spider/js/push_agent.js")
+        self.assertEqual(skipped[0]["verdict"], "skipped")
+        self.assertIsNone(skipped[0]["change"])
+
+    def test_is_never_verify_by_stem(self):
+        self.assertTrue(checker.is_never_verify({"name": "push_agent.js"}))
+        self.assertFalse(checker.is_never_verify({"name": "push_agent_v2.js"}))
+        self.assertFalse(checker.is_never_verify({"name": ""}))
+        self.assertFalse(checker.is_never_verify(None))
+
+    def test_partition_never_verify_output_never_toggled(self):
+        # 跳过项 verdict=skipped，plan_changes 必须既不启用也不停用
+        _, skipped = checker.partition_never_verify(
+            [{"path": "spider/js/push_agent.js", "engine": "js", "name": "push_agent.js"}]
+        )
+        enable, disable = checker.plan_changes(skipped, set(), strict=True)
+        self.assertEqual(enable, [])
+        self.assertEqual(disable, [])
+
     def test_plan_changes_respects_current_state_and_strict(self):
         results = [
             {"path": "spider/js/a.js", "verdict": "healthy", "change": None},

@@ -24,6 +24,7 @@ POST /api/admin/sources/enabled         → healthy/partial 启用，dead 停用
 
 - `verify-flow` 在服务端进程内单飞互斥，并发请求会返回 409，因此脚本按源顺序调用，并对 409 做退避重试。
 - `dr2` 没有独立 `/api` 路由，`verify-flow` 返回不支持，脚本记为 `skipped`，不影响其他源。
+- **专用源跳过**：`push_agent` 等只认专用入口（如 `ac=vod&ids=<分享链接>`）的源不适用标准链路，会被流程验证误判为 `partial`，在严格模式下遭误停用（曾导致 `push://` 网盘分享无法解析）。脚本内置 `NEVER_VERIFY` 名单，命中者记为 `skipped`，**既不检测也不改动其启用状态**。
 - verdict 由服务端计算：`okSteps/totalSteps >= 0.75` 为 `healthy`，`>=1` 为 `partial`，否则 `dead`。
 - 默认 `partial` 视为可用；`--strict` 下 `partial` 也计入停用。
 - `--dry-run` 只检测并生成报告，不改源启用状态。
