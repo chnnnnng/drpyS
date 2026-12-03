@@ -30,8 +30,9 @@ const REQ_TIMEOUT = 20000;  // 盘搜聚合渠道较慢，单独放宽超时
 // 检测是「尽力而为 + 有时间预算」的：超时或异常一律放行原链接（fail-open），
 // 避免个别慢网盘把整个搜索拖垮（GoddamnCool 对 drpys 搜索有约 20s 超时）。
 // 只保留能确认有效的链接：bad（已失效）与 uncertain（服务端无法判定）都剔除。
-// 注意 uncertain 里也混着少量其实有效的链接（部分百度/UC/移动/123 盘判不了），
-// 宁可漏不可错时会牺牲它们；如需宽松，把 CHECK_DROP_STATES 改回 ['bad']。
+// 实测 uncertain 对百度/UC 基本等于失效，但 123 盘的有效链也会被标 uncertain
+// （push_agent 实际能解析出文件），故启用 123 盘时会误杀其有效链接；
+// 如需宽松，把 CHECK_DROP_STATES 改回 ['bad']。
 const CHECK_LINKS = true;           // 是否在返回前检测；extend 传 {"check_links":false} 可关
 const CHECK_BATCH = 10;             // 每次向 pansou 提交多少条（服务端会并发检测）
 const CHECK_BUDGET_MS = 12000;      // 整个检测阶段的时间预算，用尽即放行剩余链接
