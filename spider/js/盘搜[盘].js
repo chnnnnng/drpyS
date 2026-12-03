@@ -26,6 +26,20 @@ const PAN_ORDER = 'desc';   // asc: 旧→新, desc: 新→旧
 const SEARCH_MATCH = false; // true 时只保留标题里含关键词的条目
 const REQ_TIMEOUT = 20000;  // 盘搜聚合渠道较慢，单独放宽超时
 
+// 分享链接有效性检测：返回前调用 pansou /api/check/links，剔除已确认失效（bad）的链接。
+// 检测是「尽力而为 + 有时间预算」的：超时或异常一律放行原链接（fail-open），
+// 避免个别慢网盘把整个搜索拖垮（GoddamnCool 对 drpys 搜索有约 20s 超时）。
+// 只保留能确认有效的链接：bad（已失效）与 uncertain（服务端无法判定）都剔除。
+// 注意 uncertain 里也混着少量其实有效的链接（部分百度/UC/移动/123 盘判不了），
+// 宁可漏不可错时会牺牲它们；如需宽松，把 CHECK_DROP_STATES 改回 ['bad']。
+const CHECK_LINKS = true;           // 是否在返回前检测；extend 传 {"check_links":false} 可关
+const CHECK_BATCH = 10;             // 每次向 pansou 提交多少条（服务端会并发检测）
+const CHECK_BUDGET_MS = 12000;      // 整个检测阶段的时间预算，用尽即放行剩余链接
+const CHECK_TIMEOUT_MS = 12000;     // 单次检测请求的超时
+const CHECK_DROP_STATES = ['bad', 'uncertain'];  // 命中这些状态的链接会被剔除
+// pansou /api/check/links 支持的网盘类型；不在其中的类型跳过检测、直接放行。
+const CHECK_SUPPORTED = ['baidu', 'aliyun', 'quark', 'tianyi', 'uc', 'mobile', '115', 'xunlei', '123'];
+
 const PAN_UA = 'Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 '
     + '(KHTML, like Gecko) Chrome/90.0.4430.91 Mobile Safari/537.36';
 
@@ -75,6 +89,9 @@ var rule = {
             maxResults: MAX_RESULTS,
             order: PAN_ORDER,
             match: SEARCH_MATCH,
+            check: CHECK_LINKS,
+            checkBatch: CHECK_BATCH,
+            checkBudget: CHECK_BUDGET_MS,
         };
         const raw = env && env.ext;
         if (raw) {
@@ -93,6 +110,13 @@ var rule = {
                 if (mr > 0) opt.maxResults = mr;
                 if (cfg.pan_order === 'asc' || cfg.pan_order === 'desc') opt.order = cfg.pan_order;
                 if (cfg.search_match != null) opt.match = !!cfg.search_match;
+                if (cfg.check_links != null) opt.check = !!cfg.check_links;
+                const cb = parseInt(cfg.check_batch, 10);
+                if (cb > 0) opt.checkBatch = cb;
+                const cbud = parseInt(cfg.check_budget_ms, 10);
+                if (cbud > 0) opt.checkBudget = cbud;
+                const ct = parseInt(cfg.check_timeout_ms, 10);
+                if (ct > 0) opt.checkTimeout = ct;
             }
         }
         this._opt = opt;
@@ -154,6 +178,66 @@ var rule = {
         return '网盘';
     },
 
+    // 返回前批量检测分享链接有效性；返回应剔除的 url 集合（Set）。
+    // 任何请求/解析异常都放弃检测并返回已得结果（fail-open，不误杀），
+    // 由调用方决定是否过滤。仅 pansou 支持的网盘类型参与检测。
+    _checkLinks: async function (list, token, opt) {
+        const supported = new Set(CHECK_SUPPORTED);
+        const batchSize = Math.max(1, parseInt(opt && opt.checkBatch, 10) || CHECK_BATCH);
+        const budget = Math.max(1000, parseInt(opt && opt.checkBudget, 10) || CHECK_BUDGET_MS);
+        const timeout = Math.max(1000, parseInt(opt && opt.checkTimeout, 10) || CHECK_TIMEOUT_MS);
+        // 只检测受支持的网盘类型，并按 url 去重（同一链接可能来自多个渠道）。
+        const seen = new Set();
+        const todo = [];
+        for (const it of list) {
+            if (!supported.has(it._key) || seen.has(it.url)) continue;
+            seen.add(it.url);
+            todo.push(it);
+        }
+        if (!todo.length) return null;
+        const headers = {'User-Agent': PAN_UA, 'Content-Type': 'application/json'};
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+        const dropped = new Set();
+        const deadline = Date.now() + budget;
+        let checked = 0;
+        for (let i = 0; i < todo.length; i += batchSize) {
+            const remain = deadline - Date.now();
+            if (remain <= 500) break;  // 预算耗尽：剩余链接原样放行
+            const batch = todo.slice(i, i + batchSize);
+            let data = null;
+            try {
+                const res = await req(`${this.host}/api/check/links`, {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify({
+                        items: batch.map(it => {
+                            const item = {disk_type: it._key, url: it.url};
+                            if (it._pwd) item.password = it._pwd;
+                            return item;
+                        }),
+                        view_token: 'drpys-' + Date.now(),
+                    }),
+                    timeout: Math.min(timeout, remain),
+                });
+                data = JSON.parse((res && res.content) || '{}');
+            } catch (e) {
+                log('[盘搜] 链接有效性检测请求失败，本次跳过: ' + e.message);
+                break;
+            }
+            if (!data || !Array.isArray(data.results)) {
+                log('[盘搜] 链接有效性检测返回异常: '
+                    + JSON.stringify(data && (data.error || data.message || data.code)));
+                break;
+            }
+            for (const r of data.results) {
+                if (r && CHECK_DROP_STATES.includes(r.state)) dropped.add(r.url);
+            }
+            checked += data.results.length;
+        }
+        log(`[盘搜] 有效性检测：已检测 ${checked}/${todo.length} 条，剔除失效 ${dropped.size} 条`);
+        return dropped;
+    },
+
     // 分享链接 → push:// 播放 id；# 会破坏 vod_play_url 的 # 分隔（移动云盘
     // 分享链接就带 #/w/i/...），转义成 %23，push_agent 收到后会还原。
     _toPush: function (url) {
@@ -196,6 +280,9 @@ var rule = {
             maxResults: MAX_RESULTS,
             order: PAN_ORDER,
             match: SEARCH_MATCH,
+            check: CHECK_LINKS,
+            checkBatch: CHECK_BATCH,
+            checkBudget: CHECK_BUDGET_MS,
         };
         const keys = opt.types.map(n => nameToKey[n] || n);
         const keyword = String(wd || '').trim();
@@ -235,6 +322,7 @@ var rule = {
                     url: url,
                     _key: type,
                     _time: ts,
+                    _pwd: String(row.password || '').trim(),
                 });
             }
         }
@@ -246,9 +334,20 @@ var rule = {
             return opt.order === 'asc' ? a._time - b._time : b._time - a._time;
         });
 
-        const list = items
-            .filter(it => !opt.match || it.title.includes(keyword))
-            .map(it => ({title: it.title, img: it.img, desc: it.desc, url: it.url}));
+        const filtered = items
+            .filter(it => !opt.match || it.title.includes(keyword));
+
+        // 返回前做一次有效性检测：只剔除已确认失效（bad）的链接。
+        // 检测带时间预算且在异常时 fail-open，故即使检测没跑完/失败，
+        // 也只是少剔除几条，不会把结果清空。
+        let kept = filtered;
+        if (opt.check !== false && filtered.length) {
+            const dropped = await this._checkLinks(filtered, token, opt);
+            if (dropped && dropped.size) {
+                kept = filtered.filter(it => !dropped.has(it.url));
+            }
+        }
+        const list = kept.map(it => ({title: it.title, img: it.img, desc: it.desc, url: it.url}));
         return setResult(list);
     },
 
