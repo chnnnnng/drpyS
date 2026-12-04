@@ -16,7 +16,7 @@ RUN rm -rf drpy-node-admin drpy-node-bundle drpy-node-mcp drpy2-quickjs && \
     echo '{"ali_token":"","ali_refresh_token":"","quark_cookie":"","uc_cookie":"","bili_cookie":"","thread":"10","enable_dr2":"1","enable_py":"2"}' > /app/config/env.json
 
 RUN apk add --no-cache make python3 py3-pip build-base
-RUN corepack enable && yarn && yarn add puppeteer@25.0.4
+RUN corepack enable && yarn install --production
 
 RUN mkdir -p /tmp/drpys && \
     cp -r /app/. /tmp/drpys/
