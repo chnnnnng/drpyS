@@ -63,6 +63,7 @@ const FULL_ENV_TEMPLATE = {
     "enable_php": "1",
     "enable_cat": "1",
     "enable_self_jx": "0",
+    "enable_media_proxy": "1",
     "enable_system_proxy": "1",
     "play_proxy_mode": "1",
     "play_local_proxy_type": "1",

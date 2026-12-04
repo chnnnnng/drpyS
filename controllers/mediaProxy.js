@@ -230,6 +230,14 @@ export default (fastify, _opts, done) => {
             security: [],
         },
     }, async (request, reply) => {
+        // 视频流代理总开关：enable_media_proxy=0 时直接拒绝，避免继续消耗服务器出口带宽
+        if (ENV.get('enable_media_proxy', '1') === '0') {
+            return reply.code(403).send({
+                error: 'Media proxy disabled',
+                message: '管理员已关闭视频流代理（enable_media_proxy=0）',
+            });
+        }
+
         const {thread = 1, form = 'urlcode', url, header, size = '128K', chunkSize, randUa = 0, stream = 0} = request.query;
 
         if (!url) return reply.code(400).send({error: 'Missing required parameter: url'});

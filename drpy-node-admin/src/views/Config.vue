@@ -11,90 +11,97 @@ const selectedGroup = ref('全部')
 
 // Config categories and descriptions
 const configDescriptions = {
-  // Cloud Storage
-  quark_cookie: '夸克网盘 Cookie，用于夸克网盘资源解析',
-  quark_token_cookie: '夸克网盘 Token',
-  uc_cookie: 'UC 网盘 Cookie',
-  uc_token_cookie: 'UC 网盘 Token',
-  ali_token: '阿里云盘 Token',
-  ali_refresh_token: '阿里云盘刷新令牌',
-  pikpak_token: 'PikPak Token',
-  xun_username: '迅雷账号',
-  xun_password: '迅雷密码',
-  xun_auth: '迅雷认证令牌(登录成功自动获取)',
-  yun_account: '移动云盘账号',
-  yun_cookie: '移动云盘 Cookie',
+  // ===== 云盘 / 网盘 =====
+  quark_cookie: '夸克网盘登录 Cookie。\n作用：解析夸克分享、获取直链、转存和转码。\n获取：浏览器登录 pan.quark.cn → F12 → Network → 任意请求的 Request Headers 里复制完整 Cookie。\n注意：等同于账号凭据，泄露后他人可直接使用你的网盘；过期后需重新获取。',
+  quark_token_cookie: '夸克网盘 Token Cookie（可选）。\n一般无需填写；少数接口在 Cookie 之外还需要 token 时才使用。',
+  uc_cookie: 'UC 网盘登录 Cookie。\n作用：解析 UC 分享、获取直链/转存。',
+  uc_token_cookie: 'UC 网盘 Token Cookie（可选）。\n一般无需填写。',
+  ali_token: '阿里云盘 access_token。\n作用：解析阿里云盘分享。\n注意：有有效期，过期后需用 ali_refresh_token 刷新或重新获取。',
+  ali_refresh_token: '阿里云盘 refresh_token。\n作用：自动续期 access_token，建议与 ali_token 同时配置。',
+  baidu_cookie: '百度网盘 Cookie（BDUSS、STOKEN 等）。\n作用：解析百度网盘分享。\n注意：百度风控较严，频繁请求容易触发验证。',
+  pikpak_token: 'PikPak 账号 Token。\n作用：解析 PikPak 分享。',
+  xun_username: '迅雷账号（手机号/邮箱）。\n作用：自动登录并获取 xun_auth。',
+  xun_password: '迅雷账号密码。\n作用：自动登录并获取 xun_auth。',
+  xun_auth: '迅雷登录后的认证令牌。\n通常由账号密码自动获取，也可手动填写；过期后需重新登录。',
+  xun_user_id: '迅雷用户 ID（通常自动获取）。',
+  device_id: '迅雷设备 ID（通常自动获取，用于风控识别）。',
+  xun_refresh_token: '迅雷刷新令牌（通常自动获取，用于续期）。',
+  yun_account: '移动云盘账号。',
+  yun_cookie: '移动云盘 Cookie。\n作用：解析移动云盘分享。',
+  cloud_account: '通用云盘账号（部分源使用）。',
+  cloud_password: '通用云盘密码（部分源使用）。',
+  cloud_cookie: '通用云盘 Cookie（部分源使用）。',
+  pan_passport: '通用网盘账号（部分源使用）。',
+  pan_password: '通用网盘密码（部分源使用）。',
+  pan_auth: '通用网盘认证令牌（部分源使用）。',
 
-  // Video Platform
-  bili_cookie: 'Bilibili Cookie，用于 B站资源解析',
+  // ===== 视频平台 =====
+  bili_cookie: 'Bilibili 登录 Cookie（SESSDATA 等）。\n作用：解析 B 站高清/会员资源；不填通常只能取公开清晰度。',
 
-  // AI Services
-  spark_ai_authKey: '讯飞星火 AI 认证密钥',
-  deepseek_apiKey: 'DeepSeek API 密钥',
-  kimi_apiKey: 'Kimi API 密钥',
-  now_ai: '当前使用的 AI 服务 (1=讯飞, 2=DeepSeek, 3=Kimi)',
-  sparkBotObject: '讯飞机器人配置对象',
+  // ===== AI 服务 =====
+  spark_ai_authKey: '讯飞星火 AI 的 authKey。\n作用：AI 相关能力（名称匹配、摘要等）。',
+  deepseek_apiKey: 'DeepSeek API Key。\n作用：选择 now_ai=2 时使用。',
+  kimi_apiKey: 'Kimi（月之暗面）API Key。\n作用：选择 now_ai=3 时使用。',
+  now_ai: '当前使用的 AI 服务。\n取值：1=讯飞星火，2=DeepSeek，3=Kimi。',
+  sparkBotObject: '讯飞星火机器人配置对象（JSON）。\n一般保持默认 {}；需要时填写 appId/apiKey/apiSecret 等字段。',
 
-  // Proxy Settings
-  enable_system_proxy: '启用系统代理 (0=禁用, 1=启用)',
-  PROXY_AUTH: '代理认证密码',
-  play_proxy_mode: '播放代理模式',
-  play_local_proxy_type: '本地代理类型',
-  enable_doh: '启用 DoH (0=禁用, 1=启用)',
-  allow_ftp_cache_clear: '允许 FTP 缓存清理 (0=禁用, 1=启用)',
-  allow_webdav_cache_clear: '允许 WebDAV 缓存清理 (0=禁用, 1=启用)',
+  // ===== 代理设置 =====
+  enable_media_proxy: '【视频流代理总开关】\n1=开启（默认）：/mediaProxy 会把视频字节从上游中转给播放器，兼容性最好，但会消耗本服务器的出口带宽（看一次 ≈ 文件大小 × 人数）。\n0=关闭：/mediaProxy 直接返回 403，同时播放接口会自动剔除所有 /mediaProxy 代理线路，只保留直链/本地代理线路。\n适用：想节省服务器流量费，或只让播放器走直链。\n注意：关闭后，必须依赖 Cookie/防盗链头的线路（如夸克直链）在浏览器里可能播不了，请改用支持自定义 Header 的原生播放器。',
+  play_proxy_mode: '播放代理的转发模式（注意：这不是开关）。\n1=内存加速（默认）：边下边发，适合大多数场景。\n2=磁盘分块加速：先落盘分块再发送，适合大文件/网络抖动。\n要关闭代理请改 enable_media_proxy，不要改这里。',
+  play_local_proxy_type: '客户端“本地代理”的类型。\n1=不夜代理（默认，127.0.0.1:5575）。\n2=mediaGo（127.0.0.1:7777）。\n说明：这是运行在用户设备上的第三方代理，不是本服务器；远程用户没安装时该线路必然不可用。',
+  enable_system_proxy: '是否启用系统级出站代理。\n1=启用（默认），0=禁用。\n作用：源抓取网页时是否读取系统代理/DoH 配置，与视频播放代理无关。',
+  PROXY_AUTH: '代理播放授权码。\n用于 /m3u8-proxy、/unified-proxy、/file-proxy 等需要 auth 参数的代理接口，请求需带 ?auth=此值。\n默认 drpys，建议改成随机长字符串。\n注意：/mediaProxy 不受此值控制，它由 enable_media_proxy 控制。',
+  enable_doh: '是否启用 DoH（DNS over HTTPS）。\n0=禁用（默认），1=启用。\n作用：规避 DNS 污染；启用后可能略增延迟。',
+  allow_forward: '是否允许 /req/* 通用转发接口。\n0=禁用（默认），1=允许。\n风险：开启后任何人都能借服务器转发请求，可能被滥用，非必要勿开。',
+  allow_ftp_cache_clear: '是否允许通过接口清理 FTP 缓存。\n0=禁用（默认），1=允许。',
+  allow_webdav_cache_clear: '是否允许通过接口清理 WebDAV 缓存。\n0=禁用（默认），1=允许。',
+  unified_proxy_self_redirect: '全能代理遇到“指向本服务自身”的链接时的处理方式。\n0=回环转发（默认，兼容不跟随 302 的客户端）。\n1=302 重定向（少一次转发，但要求客户端跟随跳转）。',
 
-  // Cloud Account
-  cloud_account: '云盘账号',
-  cloud_password: '云盘密码',
-  cloud_cookie: '云盘 Cookie',
-  pan_passport: '网盘账号',
-  pan_password: '网盘密码',
-  pan_auth: '网盘认证令牌',
+  // ===== 引擎设置 =====
+  enable_dr2: '是否启用 DR2 引擎。\n1=启用，0=禁用。',
+  enable_py: 'Python 引擎开关。\n0=禁用，1=启用，2=自动（检测到 Python 环境才启用）。',
+  enable_php: 'PHP 引擎开关。\n1=启用，0=禁用。',
+  enable_cat: 'CatVod 引擎开关。\n0=禁用，1=启用，2=自动。',
+  enable_old_config: '是否兼容旧版配置格式。\n0=否（默认），1=是。\n仅在迁移老配置时临时开启。',
+  enable_self_jx: '是否启用自建解析（jx 目录下的解析脚本）。\n0=否，1=是。',
 
-  // Other Settings
-  thread: '并发线程数',
-  api_pwd: 'API 访问密码',
-  allow_forward: '允许转发 (0=禁用, 1=启用)',
-  link_url: '链接推送 URL',
-  enable_link_data: '启用链接数据',
-  enable_link_push: '启用链接推送',
-  enable_link_jar: '启用 JAR 链接',
-  mg_hz: 'MG 赫兹设置',
-  baidu_cookie: '百度 Cookie，用于百度网盘',
-  enable_rule_name: '显示规则名称 (0=禁用, 1=启用)',
-  must_sub_code: '强制订阅代码 (0=禁用, 1=启用)',
+  // ===== 仓库配置 =====
+  HOUSE_TOKEN: 'DS 源仓库认证 Token（JWT，对应 Bearer 后的部分）。\n作用：从远程源仓库拉取/同步源。',
+  HOUSER_URL: 'DS 源仓库地址。\n默认 http://183.87.133.60:5678/ ，可改为自建仓库。',
 
-  // Engine Settings
-  enable_dr2: '启用 DR2 引擎 (0=禁用, 1=启用)',
-  enable_py: '启用 Python 引擎 (0=禁用, 1=启用, 2=自动)',
-  enable_php: '启用 PHP 引擎 (0=禁用, 1=启用)',
-  enable_cat: '启用 CatVod 引擎 (0=禁用, 1=启用, 2=自动)',
-  enable_old_config: '启用旧配置格式',
+  // ===== MCP 认证 =====
+  MCP_TOKEN: 'MCP 远程服务认证 Token。\nSSE/HTTP 模式下客户端需携带 Authorization: Bearer <此值>。',
 
-  // House Repository
-  HOUSE_TOKEN: 'DS源仓库认证 Token（JWT，对应 Bearer 后的部分）',
-  HOUSER_URL: 'DS源仓库地址（默认 http://183.87.133.60:5678/）',
+  // ===== 直播 / EPG =====
+  LIVE_URL: '直播源地址（M3U/TXT）。\n作用：提供直播频道列表。',
+  EPG_URL: 'EPG 节目单地址（XMLTV）。\n作用：提供直播节目预告。',
+  LOGO_URL: '频道 Logo 地址模板或前缀。',
 
-  // MCP Auth
-  MCP_TOKEN: 'MCP 远程服务认证 Token（SSE/HTTP 模式下客户端需携带 Authorization: Bearer <此值>）',
-
-  // Debug
-  show_curl: '显示 cURL 命令',
-  show_req: '显示请求详情',
-  hide_adult: '隐藏成人内容 (0=显示, 1=隐藏)',
-  enable_self_jx: '启用自建解析',
-  cat_sub_code: 'CatVod 订阅代码'
+  // ===== 其他设置 =====
+  thread: '源内并发线程数（爬虫/分块并发）。\n建议 4~8；过大容易触发站点风控，也会增加服务器负载。',
+  api_pwd: 'API 访问密码。\n调用 /api、/config 等接口时需带 ?pwd=此值；留空表示不校验（危险，建议设置）。',
+  link_url: '链接推送目标 URL（配合 enable_link_push 使用）。',
+  enable_link_data: '是否启用链接数据。0=否，1=是。',
+  enable_link_push: '是否启用链接推送。0=否，1=是。',
+  enable_link_jar: '是否启用 JAR 链接。0=否，1=是。',
+  mg_hz: 'MG（芒果）相关刷新/请求频率参数，默认 4。',
+  show_curl: '调试：是否在日志中显示等价 cURL。0=否，1=是。',
+  show_req: '调试：是否显示请求详情。0=否，1=是。',
+  enable_rule_name: '是否在结果中显示规则/源名称。0=否，1=是。',
+  hide_adult: '是否隐藏成人内容。0=显示，1=隐藏（默认）。',
+  cat_sub_code: 'CatVod 订阅代码，默认 all。',
+  must_sub_code: '是否强制校验订阅代码。0=否，1=是。',
 }
 
 const groups = {
   '云盘配置': ['quark_cookie', 'quark_token_cookie', 'uc_cookie', 'uc_token_cookie', 'ali_token', 'ali_refresh_token', 'pikpak_token', 'cloud_account', 'cloud_password', 'cloud_cookie', 'yun_account', 'yun_cookie', 'pan_passport', 'pan_password', 'pan_auth', 'xun_username', 'xun_password', 'xun_auth', 'xun_user_id', 'device_id', 'xun_refresh_token'],
   '视频平台': ['bili_cookie', 'baidu_cookie'],
   'AI 服务': ['spark_ai_authKey', 'deepseek_apiKey', 'kimi_apiKey', 'now_ai', 'sparkBotObject'],
-  '代理设置': ['enable_system_proxy', 'PROXY_AUTH', 'play_proxy_mode', 'play_local_proxy_type', 'enable_doh', 'allow_forward', 'allow_ftp_cache_clear', 'allow_webdav_cache_clear'],
+  '代理设置': ['enable_media_proxy', 'play_proxy_mode', 'play_local_proxy_type', 'enable_system_proxy', 'PROXY_AUTH', 'enable_doh', 'allow_forward', 'unified_proxy_self_redirect', 'allow_ftp_cache_clear', 'allow_webdav_cache_clear'],
   '引擎设置': ['enable_dr2', 'enable_py', 'enable_php', 'enable_cat', 'enable_old_config', 'enable_self_jx'],
   '仓库配置': ['HOUSE_TOKEN', 'HOUSER_URL'],
   'MCP 认证': ['MCP_TOKEN'],
+  '直播配置': ['LIVE_URL', 'EPG_URL', 'LOGO_URL'],
   '其他设置': ['thread', 'api_pwd', 'link_url', 'enable_link_data', 'enable_link_push', 'enable_link_jar', 'mg_hz', 'show_curl', 'show_req', 'enable_rule_name', 'hide_adult', 'cat_sub_code', 'must_sub_code']
 }
 
@@ -203,7 +210,10 @@ const formatDisplayValue = (value) => {
         <div>
           <h2 class="text-xl font-semibold">环境变量配置</h2>
           <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            管理 drpy-node 的环境变量和配置项
+            管理 drpy-node 的环境变量和配置项 · 修改后立即生效
+          </p>
+          <p class="text-xs text-amber-600 dark:text-amber-400 mt-1">
+            想关闭视频代理（省服务器流量）：把「代理设置」里的 <code class="font-mono">enable_media_proxy</code> 改为 <code class="font-mono">0</code>。
           </p>
         </div>
         <div class="flex flex-col sm:flex-row items-center gap-3">
@@ -310,7 +320,7 @@ const formatDisplayValue = (value) => {
                     <h4 class="font-mono text-sm sm:text-base font-bold text-gray-900 dark:text-gray-100 break-all">{{ key }}</h4>
                   </div>
                   
-                  <p v-if="configDescriptions[key]" class="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mb-3 pl-6 sm:pl-7">
+                  <p v-if="configDescriptions[key]" class="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mb-3 pl-6 sm:pl-7 whitespace-pre-line leading-relaxed">
                     {{ configDescriptions[key] }}
                   </p>
 

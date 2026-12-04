@@ -43,6 +43,38 @@ const ENGINES = {
     catvod,
 };
 
+/**
+ * 判断地址是否为服务端视频流代理地址（/mediaProxy）。
+ * 关闭视频代理时用于从播放结果里剔除代理线路，避免播放器选中后 403。
+ */
+function isMediaProxyUrl(url, base = '') {
+    const value = String(url || '');
+    if (!value) return false;
+    if (value.includes('/mediaProxy?')) return true;
+    const prefix = String(base || '');
+    return !!prefix && value.startsWith(prefix);
+}
+
+function stripMediaProxyUrls(result, base = '') {
+    if (!result || typeof result !== 'object') return result;
+    const urls = result.url;
+    if (Array.isArray(urls)) {
+        // 兼容 [名称, 地址, 名称, 地址] 与 [{name,url}] 两种形态
+        if (urls.length && urls[0] && typeof urls[0] === 'object') {
+            result.url = urls.filter((item) => !isMediaProxyUrl(item.url, base));
+        } else {
+            const kept = [];
+            for (let i = 0; i + 1 < urls.length; i += 2) {
+                if (!isMediaProxyUrl(urls[i + 1], base)) kept.push(urls[i], urls[i + 1]);
+            }
+            result.url = kept;
+        }
+    } else if (typeof urls === 'string' && isMediaProxyUrl(urls, base)) {
+        result.url = '';
+    }
+    return result;
+}
+
 // ===== 内容关键词过滤 =====
 let _filterRegex = null;
 let _filterMtime = 0;
@@ -325,6 +357,10 @@ export default (fastify, options, done) => {
                         null,
                         `播放接口[${moduleName}]`
                     );
+                    // 关闭视频代理时，从播放结果中移除 /mediaProxy 线路，避免播放器选中后 403
+                    if (ENV.get('enable_media_proxy', '1') === '0') {
+                        stripMediaProxyUrls(result, env.mediaProxyUrl);
+                    }
                     return sendFiltered(result);
                 }
 
@@ -514,6 +550,15 @@ export default (fastify, options, done) => {
             let content = backRespList[2] || '';
             const headers = backRespList.length > 3 ? backRespList[3] : null;
             const toBytes = backRespList.length > 4 ? backRespList[4] : null;
+
+            // 视频流代理总开关：关闭后不再执行 toBytes=2/3 的中转，直接返回明确错误
+            if ((toBytes === 2 || toBytes === 3)
+                && ENV.get('enable_media_proxy', '1') === '0') {
+                return reply.code(403).send({
+                    error: 'Media proxy disabled',
+                    message: '管理员已关闭视频流代理（enable_media_proxy=0）',
+                });
+            }
 
             // 如果需要转换为字节内容(尝试base64转bytes)
             if (toBytes === 1) {
